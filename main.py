@@ -6,7 +6,7 @@ from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.dml.color import RGBColor
 import os
 import math
-from iopro import BytesIO
+from io import BytesIO
 
 st.set_page_config(page_title="AI in Education Task Team Portal", layout="centered")
 
