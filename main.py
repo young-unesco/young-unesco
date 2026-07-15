@@ -89,4 +89,4 @@ if st.button("🚀 Generate PowerPoint"):
                     df = pd.read_csv(data_file, encoding='utf-8')
                 except Exception:
                     try:
-                        data_file.seek(0
+                        data_file.seek(0)
