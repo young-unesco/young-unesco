@@ -65,8 +65,17 @@ if st.button("🚀 Generate PowerPoint"):
             st.error("❌ System Error: 'template.pptx' not found in the repository.")
         else:
             try:
-                # Read the CSV uploaded by the user
-                df = pd.read_csv(data_file)
+                # Read the CSV uploaded by the user (with smart encoding fallback)
+                try:
+                    df = pd.read_csv(data_file, encoding='utf-8')
+                except UnicodeDecodeError:
+                    try:
+                        data_file.seek(0) # 파일 읽기 위치 초기화
+                        df = pd.read_csv(data_file, encoding='cp949') # 한국어 윈도우 포맷 시도
+                    except UnicodeDecodeError:
+                        data_file.seek(0)
+                        df = pd.read_csv(data_file, encoding='latin-1') # 유럽/기타 포맷 시도
+        
                 df = df.fillna('')
                 
                 prs = Presentation('template.pptx')
