@@ -48,7 +48,6 @@ def estimate_text_height(text, font_size_pt, width_emu):
     
     width_inches = width_emu / 914400 
     width_pt = width_inches * 72 
-    # Proportional fonts: average character width is ~0.38 of font size (Arial/Calibri)
     avg_char_width_pt = font_size_pt * 0.38 
     chars_per_line = max(1, int(width_pt / avg_char_width_pt))
     
@@ -60,17 +59,15 @@ def estimate_text_height(text, font_size_pt, width_emu):
         else:
             total_lines += math.ceil(len(paragraph) / chars_per_line)
             
-    # Calculate line height using 1.2x line spacing, converted to inches
-    height_inches = (total_lines * font_size_pt * 1.22) / 72
+    height_inches = (total_lines * font_size_pt * 1.25) / 72
     return Inches(height_inches)
 
-def add_formatted_text_box(slide, text, left, top, width, height, font_name='Arial', font_size=11):
+def add_formatted_text_box(slide, text, left, top, width, height, font_name='Inter', font_size=8.5):
     """Creates a text box with zero internal padding to ensure tight, predictable layout flow."""
     tx_box = slide.shapes.add_textbox(left, top, width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
     
-    # Crucial: Reset all internal margins to 0 to prevent excessive vertical drift
     tf.margin_top = Inches(0)
     tf.margin_bottom = Inches(0)
     tf.margin_left = Inches(0)
@@ -87,7 +84,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Ari
 
 # --- 3. Main Streamlit Web UI ---
 st.title("📊 Training Session PPT Automator")
-st.write("Upload your CSV data below. Spacing, padding, and layout bounds are now tightly managed!")
+st.write("Upload your CSV data below. Backgrounds, Inter font, and spacing are fully automated!")
 
 data_file = st.file_uploader("Upload Data File (CSV)", type=['csv'])
 
@@ -97,7 +94,7 @@ if st.button("🚀 Generate PowerPoint"):
             st.error("❌ System Error: 'template.pptx' not found.")
         else:
             try:
-                # Highly robust CSV encoding reader with safety fallbacks
+                # Highly robust CSV encoding reader
                 try:
                     df = pd.read_csv(data_file, encoding='utf-8-sig')
                 except Exception:
@@ -112,46 +109,53 @@ if st.button("🚀 Generate PowerPoint"):
                 prs = Presentation('template.pptx')
                 source_slide = prs.slides[0]
                 slide_width = prs.slide_width 
+                slide_height = prs.slide_height
                 
                 # ==========================================
                 # 🎨 Design & Layout Configuration
                 # ==========================================
-                # Tighter vertical margins (x) and gaps
-                x_margin = Inches(0.05)       # Tight margin between Icon and its description Text (x)
-                section_gap = Inches(0.15)    # Small gap between a finished block and the next Icon (replaces the large 4x)
-                left_align = Inches(0.5)      # Uniform left alignment
+                x_margin = Inches(0.05)       # 아이콘과 텍스트 사이의 아주 좁은 여백
+                section_gap = Inches(0.1)     # 텍스트가 끝나고 다음 아이콘이 나오기 전의 약간의 여백
+                left_align = Inches(0.5)      
                 
-                # Dynamic width to ensure perfect symmetric margins on both sides
                 text_width = slide_width - (left_align * 2)
 
-                # Adjusted icon widths for neat presentation
                 presenters_icon_w = Inches(1.1)
                 description_icon_w = Inches(1.5)
                 review_icon_w = Inches(1.4)
 
-                # Font family and size settings for each section
-                font_presenters = "Arial"      
-                size_presenters = 10
-                font_description = "Calibri"   
-                size_description = 11
-                font_review = "Arial"          
-                size_review = 11
+                # 요청하신 폰트와 사이즈 (모두 Inter, 8.5 적용)
+                font_presenters = "Inter"      
+                size_presenters = 8.5
+                font_description = "Inter"   
+                size_description = 8.5
+                font_review = "Inter"          
+                size_review = 8.5
                 # ==========================================
 
                 for index, row in df.iterrows():
                     new_slide = prs.slides.add_slide(prs.slide_layouts[6])
 
-                    # Remove system layout placeholders
+                    # 기존 서식 제거
                     for shp in new_slide.shapes:
                         if shp.is_placeholder:
                             sp = shp.element
                             sp.getparent().remove(sp)
 
-                    # Replicate master layout slide elements
+                    # [핵심] 배경 이미지를 도화지 맨 밑바닥에 강제로 먼저 깔기
+                    try:
+                        if os.path.exists('background.png'):
+                            new_slide.shapes.add_picture('background.png', 0, 0, width=slide_width, height=slide_height)
+                        elif os.path.exists('background.jpg'):
+                            new_slide.shapes.add_picture('background.jpg', 0, 0, width=slide_width, height=slide_height)
+                    except Exception:
+                        pass 
+
+                    # 원본 템플릿의 디자인(로고, 제목 상자 등)을 배경 위에 복제하기
                     for shape in source_slide.shapes:
                         new_slide.shapes.element.append(copy.deepcopy(shape.element))
 
-                    # Map static header placeholders (Title, Session, Score)
+                    # 텍스트 치환
                     for shape in new_slide.shapes:
                         if shape.has_text_frame:
                             for key in top_general_keys:
@@ -161,19 +165,9 @@ if st.button("🚀 Generate PowerPoint"):
                                         val = val[:-2]
                                     replace_text_safely(shape, key, val)
 
-                    # Apply custom background image dynamically if available in repository
-                    try:
-                        if os.path.exists('background.png'):
-                            new_slide.background.fill.user_picture('background.png')
-                        elif os.path.exists('background.jpg'):
-                            new_slide.background.fill.user_picture('background.jpg')
-                    except Exception:
-                        pass 
-
                     # ==============================================================
-                    # 🚀 Tight-Padding Dynamic Layout Generation Flow
+                    # 🚀 Dynamic Layout Generation Flow
                     # ==============================================================
-                    # Start layout slightly higher to maximize vertical real estate
                     current_top = Inches(1.6) 
 
                     # --- [1] Presenters Session ---
@@ -197,6 +191,8 @@ if st.button("🚀 Generate PowerPoint"):
 
                     est_height_p = estimate_text_height(final_presenters, size_presenters, text_width)
                     add_formatted_text_box(new_slide, final_presenters, left_align, current_top, text_width, est_height_p, font_presenters, size_presenters)
+                    
+                    # 텍스트가 끝난 뒤 아주 살짝 숨을 고르는 여백 추가 (section_gap)
                     current_top += est_height_p + section_gap
 
 
@@ -210,6 +206,8 @@ if st.button("🚀 Generate PowerPoint"):
                     desc_text = row.get('description', '')
                     est_height_d = estimate_text_height(desc_text, size_description, text_width)
                     add_formatted_text_box(new_slide, desc_text, left_align, current_top, text_width, est_height_d, font_description, size_description)
+                    
+                    # 텍스트가 끝난 뒤 아주 살짝 숨을 고르는 여백 추가
                     current_top += est_height_d + section_gap
 
 
@@ -224,7 +222,7 @@ if st.button("🚀 Generate PowerPoint"):
                     est_height_r = estimate_text_height(review_text, size_review, text_width)
                     add_formatted_text_box(new_slide, review_text, left_align, current_top, text_width, est_height_r, font_review, size_review)
 
-                # Remove the original master slide and save the dynamic generation deck
+                # Remove the original master slide
                 rId = prs.slides._sldIdLst[0].rId
                 prs.part.drop_rel(rId)
                 del prs.slides._sldIdLst[0]
@@ -232,7 +230,7 @@ if st.button("🚀 Generate PowerPoint"):
                 ppt_output = BytesIO()
                 prs.save(ppt_output)
                 
-                st.success("✨ Slides generated successfully with perfect margins and dynamic spacing!")
+                st.success("✨ Slides generated! Inter font (8.5), exact margins, and custom background applied.")
                 st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Final_Session_Deck.pptx")
                 
             except Exception as e:
