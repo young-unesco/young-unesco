@@ -143,4 +143,67 @@ if st.button("🚀 Generate PowerPoint"):
                 full_title = f"#{id_val} {title_val}" if id_val else title_val
                 
                 title_top = cat_top + cat_height 
-                add_formatted_text_box(slide, full_title, left_align, title_top, text_width, Inches(0.4), font_name="Inter", font_size=18, is_bold=True, line_spacing=
+                add_formatted_text_box(slide, full_title, left_align, title_top, text_width, Inches(0.4), font_name="Inter", font_size=18, is_bold=True, line_spacing=1.0)
+
+
+                # ==============================================================
+                # 🚀 DYNAMIC CONTENT ENGINE 
+                # ==============================================================
+                current_top = Inches(1.3) 
+
+                # --- Section 1: Presenters ---
+                presenter_list = []
+                for i in range(1, 6):
+                    f, l = str(row.get(f'p{i}_first', '')).strip(), str(row.get(f'p{i}_last', '')).strip()
+                    org = str(row.get(f'p{i}_org', '')).strip()
+                    country = str(row.get(f'p{i}_country', '')).strip() if i == 1 else ""
+                    if f or l:
+                        details = [d for d in [org, country] if d]
+                        p_str = f"{f} {l} ({', '.join(details)})" if details else f"{f} {l}"
+                        presenter_list.append(p_str)
+                final_presenters = ", ".join(presenter_list)
+
+                # Fixed icon sizes strictly as requested
+                if os.path.exists('icon_presenters.png'):
+                    pic1 = slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(0.81), height=Inches(0.22))
+                    current_top += pic1.height + x_margin
+                else:
+                    current_top += x_margin
+                
+                h_p = estimate_text_height(final_presenters, 8.5, text_width)
+                add_formatted_text_box(slide, final_presenters, left_align, current_top, text_width, h_p, font_name="Inter", font_size=8.5)
+                current_top += h_p + section_gap
+
+                # --- Section 2: Project Description ---
+                if os.path.exists('icon_description.png'):
+                    pic2 = slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.29), height=Inches(0.22))
+                    current_top += pic2.height + x_margin
+                else:
+                    current_top += x_margin
+                
+                desc_txt = str(row.get('description', ''))
+                h_d = estimate_text_height(desc_txt, 8.5, text_width)
+                add_formatted_text_box(slide, desc_txt, left_align, current_top, text_width, h_d, font_name="Inter", font_size=8.5)
+                current_top += h_d + section_gap
+
+                # --- Section 3: Review Evaluation ---
+                if os.path.exists('icon_review.png'):
+                    pic3 = slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.17), height=Inches(0.22))
+                    current_top += pic3.height + x_margin
+                else:
+                    current_top += x_margin
+                
+                comm_txt = str(row.get('comments', ''))
+                h_r = estimate_text_height(comm_txt, 8.5, text_width)
+                add_formatted_text_box(slide, comm_txt, left_align, current_top, text_width, h_r, font_name="Inter", font_size=8.5)
+
+            # Output generation
+            ppt_output = BytesIO()
+            prs.save(ppt_output)
+            st.success("✨ PPT generated! Margins reduced correctly and content area expanded.")
+            st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Automated_Session_Deck.pptx")
+            
+        except Exception as e:
+            st.error(f"Error: {e}")
+    else:
+        st.warning("Please upload a CSV file.")
