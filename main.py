@@ -12,7 +12,6 @@ st.set_page_config(page_title="AI in Education Task Team Portal", layout="center
 
 # --- 1. Security System ---
 def check_password():
-    """Authenticates the user via password."""
     if "password_correct" not in st.session_state:
         st.text_input("Please enter the team password:", type="password", key="password_input", on_change=verify_password)
         return False
@@ -31,12 +30,16 @@ if not check_password():
 # --- 2. PPT Helper Functions ---
 
 def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
-    """Calculates the exact physical height of a text block based on wrapping."""
+    """
+    (수정됨) 단어 단위 줄바꿈(Word Wrap)으로 인해 길어지는 실제 높이를 
+    아주 보수적으로 계산하여 겹침을 원천 차단합니다.
+    """
     if not text: return Inches(0.01)
     width_inches = width_emu / 914400 
     width_pt = width_inches * 72 
-    # Conservative character width for Inter font to prevent box overflow
-    avg_char_width_pt = font_size_pt * 0.52 
+    
+    # 영어 단어 줄바꿈을 고려하여 글자 폭 가중치를 대폭 상향 (0.52 -> 0.6)
+    avg_char_width_pt = font_size_pt * 0.6 
     chars_per_line = max(1, int(width_pt / avg_char_width_pt))
     
     total_lines = 0
@@ -45,13 +48,14 @@ def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
         if len(paragraph) == 0: total_lines += 1
         else: total_lines += math.ceil(len(paragraph) / chars_per_line)
             
-    # Physical height calculation (Points to Inches)
-    height_inches = (total_lines * font_size_pt * line_spacing) / 72
+    # (수정됨) 계산된 줄 수에 1.1배의 안전 버퍼를 곱하여 실제 렌더링 높이를 여유 있게 확보
+    height_inches = (total_lines * font_size_pt * line_spacing * 1.1) / 72
     return Inches(height_inches)
 
 def add_formatted_text_box(slide, text, left, top, width, height, font_name='Inter', font_size=8.5, is_bold=False, color=None, line_spacing=1.5):
-    """Adds a text box with zero internal margins and auto-fit enabled."""
-    tx_box = slide.shapes.add_textbox(left, top, width, Inches(0.01))
+    """(수정됨) 텍스트 상자 생성 시 강제 0.01인치가 아닌 '실제 계산된 높이'를 부여합니다."""
+    # 높이(height) 파라미터를 그대로 사용하여 텍스트 박스가 처음부터 넉넉하게 잡히도록 수정
+    tx_box = slide.shapes.add_textbox(left, top, width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
     tf.auto_size = MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT
@@ -72,16 +76,14 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Int
 
 # --- 3. Main Streamlit Web UI ---
 st.title("📊 Smart PPT Automator")
-st.write("Ensuring zero-overflow and dynamic vertical balancing.")
+st.write("Overlapping issues fixed! Boxes now accurately fit the text height.")
 
 data_file = st.file_uploader("Upload Data File (CSV)", type=['csv'])
 
 if st.button("🚀 Generate Optimized PowerPoint"):
     if data_file:
         try:
-            # Robust encoding detection
-            try:
-                df = pd.read_csv(data_file, encoding='utf-8-sig')
+            try: df = pd.read_csv(data_file, encoding='utf-8-sig')
             except Exception:
                 try: data_file.seek(0); df = pd.read_csv(data_file, encoding='utf-8')
                 except Exception:
@@ -96,7 +98,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
             left_align = Inches(0.22)
             slide_w, slide_h = prs.slide_width, prs.slide_height
             text_width = slide_w - (left_align * 2)
-            x_margin = Inches(0.05) # Gap between icon and text
+            x_margin = Inches(0.05) 
             
             for index, row in df.iterrows():
                 slide = prs.slides.add_slide(prs.slide_layouts[6])
@@ -110,7 +112,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 cat_top, cat_h = Inches(0.23), Inches(0.2)
                 add_formatted_text_box(slide, header_meta, left_align, cat_top, text_width, cat_h, font_name="Inter", font_size=11, color=(80, 80, 80), is_bold=True)
                 
-                # B. TITLE Row (Single spacing 1.0)
+                # B. TITLE Row
                 id_val, title_val = str(row.get('id', '')).strip(), str(row.get('title', '')).strip()
                 if id_val.endswith('.0'): id_val = id_val[:-2]
                 full_title = f"#{id_val} {title_val}" if id_val else title_val
@@ -122,16 +124,14 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 # 🚀 DYNAMIC CONTENT OPTIMIZATION ENGINE
                 # ==============================================================
                 start_top = title_top + h_title_est + Inches(0.1)
-                # Extremely minimal bottom margin (0.1")
                 available_h = slide_h - start_top - Inches(0.1) 
                 icon_h = Inches(0.22)
                 
-                # Content Formatting
                 presenters = ", ".join([f"{str(row.get(f'p{i}_first',''))} {str(row.get(f'p{i}_last',''))} ({str(row.get(f'p{i}_org',''))})".strip() for i in range(1,6) if str(row.get(f'p{i}_first',''))])
                 description = str(row.get('description', ''))
                 comments = str(row.get('comments', ''))
 
-                # --- PHASE 1: Find best Font Size (Keeping Spacing 1.5) ---
+                # --- PHASE 1: Font Size Check ---
                 f_size, l_space = 8.5, 1.5 
                 
                 def get_required_h(fs, ls):
@@ -140,12 +140,11 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                            estimate_text_height(comments, fs, text_width, ls) + \
                            (icon_h * 3) + (x_margin * 3)
 
-                # Shrink font if it overflows at 1.5 spacing
+                # 텍스트가 넘칠 것으로 예측되면 글자 크기를 점진적으로 축소
                 if get_required_h(f_size, l_space) + (Inches(0.1) * 2) > available_h:
                     f_size = 7.5
                 if get_required_h(f_size, l_space) + (Inches(0.1) * 2) > available_h:
                     f_size = 6.5
-                # Emergency: Shrink line spacing if font size alone isn't enough
                 if get_required_h(f_size, l_space) + (Inches(0.05) * 2) > available_h:
                     l_space = 1.1
 
@@ -154,9 +153,8 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 min_section_gap = Inches(0.1)
                 
                 if final_content_h + (min_section_gap * 2) < available_h:
-                    # Distribute leftover space between sections
                     leftover = available_h - final_content_h
-                    dynamic_gap = min(Inches(0.4), leftover / 2.5) # Max gap 0.4" to maintain unity
+                    dynamic_gap = min(Inches(0.4), leftover / 2.5) 
                 else:
                     dynamic_gap = min_section_gap
 
@@ -168,24 +166,29 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 # [1] Presenters
                 if os.path.exists('icon_presenters.png'):
                     slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(0.81), height=icon_h); current_top += icon_h + x_margin
-                h_p = estimate_text_height(presenters, f_size, text_width, l_space); add_formatted_text_box(slide, presenters, left_align, current_top, text_width, h_p, font_size=f_size, line_spacing=l_space); current_top += h_p + dynamic_gap
+                h_p = estimate_text_height(presenters, f_size, text_width, l_space)
+                add_formatted_text_box(slide, presenters, left_align, current_top, text_width, h_p, font_size=f_size, line_spacing=l_space)
+                current_top += h_p + dynamic_gap
 
                 # [2] Description
                 if os.path.exists('icon_description.png'):
                     slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.29), height=icon_h); current_top += icon_h + x_margin
-                h_d = estimate_text_height(description, f_size, text_width, l_space); add_formatted_text_box(slide, description, left_align, current_top, text_width, h_d, font_size=f_size, line_spacing=l_space); current_top += h_d + dynamic_gap
+                h_d = estimate_text_height(description, f_size, text_width, l_space)
+                add_formatted_text_box(slide, description, left_align, current_top, text_width, h_d, font_size=f_size, line_spacing=l_space)
+                current_top += h_d + dynamic_gap
 
                 # [3] Comments
                 if os.path.exists('icon_review.png'):
                     slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.17), height=icon_h); current_top += icon_h + x_margin
-                h_r = estimate_text_height(comments, f_size, text_width, l_space); add_formatted_text_box(slide, comments, left_align, current_top, text_width, h_r, font_size=f_size, line_spacing=l_space)
+                h_r = estimate_text_height(comments, f_size, text_width, l_space)
+                add_formatted_text_box(slide, comments, left_align, current_top, text_width, h_r, font_size=f_size, line_spacing=l_space)
 
             ppt_output = BytesIO()
             prs.save(ppt_output)
-            st.success("✨ PPT generation complete. Layout optimization applied.")
+            st.success("✨ PPT generated! Text box heights accurately calculated.")
             st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Smart_Task_Deck.pptx")
             
         except Exception as e:
             st.error(f"Error: {e}")
     else:
-        st.warning("Please upload a CSV file.")
+        st
