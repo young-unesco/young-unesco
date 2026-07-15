@@ -13,12 +13,14 @@ st.set_page_config(page_title="AI in Education Task Team Portal", layout="center
 
 # --- 1. Security System ---
 def check_password():
+    """Authenticates the user before granting access to the tool."""
     if "password_correct" not in st.session_state:
         st.text_input("Please enter the team password:", type="password", key="password_input", on_change=verify_password)
         return False
     return st.session_state["password_correct"]
 
 def verify_password():
+    """Validates the inputted password against the system credentials."""
     if st.session_state["password_input"] == "unesco2026": 
         st.session_state["password_correct"] = True
         st.session_state["password_input"] = "" 
@@ -31,7 +33,7 @@ if not check_password():
 # --- 2. PPT Helper Functions ---
 
 def estimate_text_height(text, font_size_pt, width_emu):
-    """Estimates text box height for Inter 8.5pt with tight layout precision."""
+    """Estimates text box height for Inter font with tight layout precision."""
     if not text: return Inches(0.01)
     width_inches = width_emu / 914400 
     width_pt = width_inches * 72 
@@ -46,7 +48,7 @@ def estimate_text_height(text, font_size_pt, width_emu):
     return Inches(height_inches) + Inches(0.05)
 
 def add_formatted_text_box(slide, text, left, top, width, height, font_name='Inter', font_size=8.5, is_bold=False, color=None, line_spacing=None):
-    """Creates a text box with zero padding and strictly applied formatting."""
+    """Creates a standardized text box with zero internal padding and strict typography formatting."""
     tx_box = slide.shapes.add_textbox(left, top, width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
@@ -57,7 +59,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Int
     p.text = str(text)
     p.space_after = p.space_before = Pt(0)
     
-    # Force specific line spacing if provided (e.g., 1.0)
+    # Strictly enforce line spacing if specified
     if line_spacing is not None:
         p.line_spacing = line_spacing
         
@@ -95,7 +97,7 @@ if st.button("🚀 Generate PowerPoint"):
                         df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
             df = df.fillna('')
             
-            # Initialize a blank 16:9 presentation from scratch
+            # Initialize a pure blank 16:9 presentation from scratch
             prs = Presentation()
             prs.slide_width = Inches(10)
             prs.slide_height = Inches(5.625)
@@ -106,9 +108,9 @@ if st.button("🚀 Generate PowerPoint"):
             slide_h = prs.slide_height
             text_width = slide_w - (left_align * 2)
             
-            # Reverting back to the perfectly balanced tight margins
-            x_margin = Inches(0.05)       # Tight margin between icon and text
-            section_gap = Inches(0.1)     # Minimal gap after text before the next icon
+            # Tight layout margins
+            x_margin = Inches(0.05)       
+            section_gap = Inches(0.1)     
             
             for index, row in df.iterrows():
                 # Add a blank slide
@@ -131,7 +133,7 @@ if st.button("🚀 Generate PowerPoint"):
                 shape.line.fill.background() 
 
                 # C. STATIC HEADER SECTION
-                # Category (Session) & Score
+                # Category (Session) & Score formatting - Font changed to Inter
                 session_str = str(row.get('session', '')).strip()
                 score_str = str(row.get('score', '')).strip()
                 if score_str.endswith('.0'): score_str = score_str[:-2]
@@ -139,22 +141,22 @@ if st.button("🚀 Generate PowerPoint"):
                 
                 cat_top = Inches(0.35)
                 cat_height = Inches(0.2)
-                add_formatted_text_box(slide, header_meta, left_align, cat_top, text_width, cat_height, font_name="Arial", font_size=11, color=(80, 80, 80), is_bold=True)
+                add_formatted_text_box(slide, header_meta, left_align, cat_top, text_width, cat_height, font_name="Inter", font_size=11, color=(80, 80, 80), is_bold=True)
                 
-                # ID and Title (Zero gap below category, Line spacing 1.0)
+                # ID & Title formatting - Font changed to Inter
                 id_val = str(row.get('id', '')).strip()
                 if id_val.endswith('.0'): id_val = id_val[:-2]
                 title_val = str(row.get('title', '')).strip()
                 full_title = f"#{id_val} {title_val}" if id_val else title_val
                 
-                title_top = cat_top + cat_height # Places it exactly below the category
-                add_formatted_text_box(slide, full_title, left_align, title_top, text_width, Inches(0.4), font_name="Arial", font_size=18, is_bold=True, line_spacing=1.0)
+                title_top = cat_top + cat_height 
+                add_formatted_text_box(slide, full_title, left_align, title_top, text_width, Inches(0.4), font_name="Inter", font_size=18, is_bold=True, line_spacing=1.0)
 
 
                 # ==============================================================
-                # 🚀 DYNAMIC CONTENT ENGINE (Tight Layout Restored)
+                # 🚀 DYNAMIC CONTENT ENGINE 
                 # ==============================================================
-                current_top = Inches(1.3) # Start content block optimally below the header
+                current_top = Inches(1.3) 
 
                 # --- Section 1: Presenters ---
                 presenter_list = []
@@ -201,7 +203,7 @@ if st.button("🚀 Generate PowerPoint"):
                 h_r = estimate_text_height(comm_txt, 8.5, text_width)
                 add_formatted_text_box(slide, comm_txt, left_align, current_top, text_width, h_r, font_name="Inter", font_size=8.5)
 
-            # Output and Download
+            # Output generation
             ppt_output = BytesIO()
             prs.save(ppt_output)
             st.success("✨ PPT generated completely from scratch with your exact specifications!")
