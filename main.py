@@ -1,6 +1,3 @@
-# 1. Install required libraries
-!pip install python-pptx pandas
-
 import pandas as pd
 from pptx import Presentation
 from pptx.util import Inches, Pt
