@@ -95,12 +95,11 @@ if st.button("🚀 Generate PowerPoint"):
                 except Exception:
                     try:
                         data_file.seek(0)
-                        # Read with CP949 and replace un-decodable bytes to prevent crash
-                        df = pd.read_csv(data_file, encoding='cp949', errors='replace')
+                        # 'errors' 대신 'encoding_errors' 사용
+                        df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
                     except Exception:
                         data_file.seek(0)
-                        # Read with Latin-1 and replace un-decodable bytes as final fallback
-                        df = pd.read_csv(data_file, encoding='latin-1', errors='replace')
+                        df = pd.read_csv(data_file, encoding='latin-1', encoding_errors='replace')
                 df = df.fillna('')
                 
                 prs = Presentation('template.pptx')
