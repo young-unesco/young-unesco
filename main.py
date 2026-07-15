@@ -43,30 +43,38 @@ def replace_text_safely(shape, key, value):
                         para.runs[i].text = ""
 
 def estimate_text_height(text, font_size_pt, width_emu):
-    """Dynamically estimates the required height for a text box based on character count."""
-    if not text: return Inches(0.1)
+    """Dynamically estimates the required height for a text box based on character count and font size."""
+    if not text: return Inches(0.01)
     
     width_inches = width_emu / 914400 
-    avg_char_width_pt = font_size_pt * 0.5 
     width_pt = width_inches * 72 
-    
-    chars_per_line = max(1, width_pt / avg_char_width_pt)
+    # Proportional fonts: average character width is ~0.38 of font size (Arial/Calibri)
+    avg_char_width_pt = font_size_pt * 0.38 
+    chars_per_line = max(1, int(width_pt / avg_char_width_pt))
     
     total_lines = 0
     for paragraph in str(text).split('\n'):
+        paragraph = paragraph.strip()
         if len(paragraph) == 0:
             total_lines += 1
         else:
             total_lines += math.ceil(len(paragraph) / chars_per_line)
             
-    height_inches = (total_lines * font_size_pt * 1.3) / 72
-    return Inches(height_inches) + Inches(0.1) 
+    # Calculate line height using 1.2x line spacing, converted to inches
+    height_inches = (total_lines * font_size_pt * 1.22) / 72
+    return Inches(height_inches)
 
 def add_formatted_text_box(slide, text, left, top, width, height, font_name='Arial', font_size=11):
-    """Creates a text box and forces global font family and size properties."""
+    """Creates a text box with zero internal padding to ensure tight, predictable layout flow."""
     tx_box = slide.shapes.add_textbox(left, top, width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
+    
+    # Crucial: Reset all internal margins to 0 to prevent excessive vertical drift
+    tf.margin_top = Inches(0)
+    tf.margin_bottom = Inches(0)
+    tf.margin_left = Inches(0)
+    tf.margin_right = Inches(0)
     
     p = tf.paragraphs[0]
     p.text = str(text)
@@ -79,7 +87,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Ari
 
 # --- 3. Main Streamlit Web UI ---
 st.title("📊 Training Session PPT Automator")
-st.write("Upload your CSV data below. Layouts, fonts, and spacing are now fully dynamic!")
+st.write("Upload your CSV data below. Spacing, padding, and layout bounds are now tightly managed!")
 
 data_file = st.file_uploader("Upload Data File (CSV)", type=['csv'])
 
@@ -95,7 +103,6 @@ if st.button("🚀 Generate PowerPoint"):
                 except Exception:
                     try:
                         data_file.seek(0)
-                        # 'errors' 대신 'encoding_errors' 사용
                         df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
                     except Exception:
                         data_file.seek(0)
@@ -109,13 +116,15 @@ if st.button("🚀 Generate PowerPoint"):
                 # ==========================================
                 # 🎨 Design & Layout Configuration
                 # ==========================================
-                x_margin = Inches(0.15)       
-                left_align = Inches(0.5)      
+                # Tighter vertical margins (x) and gaps
+                x_margin = Inches(0.05)       # Tight margin between Icon and its description Text (x)
+                section_gap = Inches(0.15)    # Small gap between a finished block and the next Icon (replaces the large 4x)
+                left_align = Inches(0.5)      # Uniform left alignment
                 
                 # Dynamic width to ensure perfect symmetric margins on both sides
                 text_width = slide_width - (left_align * 2)
 
-                # Custom widths for each session icon
+                # Adjusted icon widths for neat presentation
                 presenters_icon_w = Inches(1.1)
                 description_icon_w = Inches(1.5)
                 review_icon_w = Inches(1.4)
@@ -159,12 +168,13 @@ if st.button("🚀 Generate PowerPoint"):
                         elif os.path.exists('background.jpg'):
                             new_slide.background.fill.user_picture('background.jpg')
                     except Exception:
-                        pass # Ignore background error silently to prevent app crash
+                        pass 
 
                     # ==============================================================
-                    # 🚀 Dynamic Layout Generation Flow
+                    # 🚀 Tight-Padding Dynamic Layout Generation Flow
                     # ==============================================================
-                    current_top = Inches(1.8) 
+                    # Start layout slightly higher to maximize vertical real estate
+                    current_top = Inches(1.6) 
 
                     # --- [1] Presenters Session ---
                     presenter_list = []
@@ -187,7 +197,7 @@ if st.button("🚀 Generate PowerPoint"):
 
                     est_height_p = estimate_text_height(final_presenters, size_presenters, text_width)
                     add_formatted_text_box(new_slide, final_presenters, left_align, current_top, text_width, est_height_p, font_presenters, size_presenters)
-                    current_top += est_height_p + (4 * x_margin)
+                    current_top += est_height_p + section_gap
 
 
                     # --- [2] Project Description Session ---
@@ -200,7 +210,7 @@ if st.button("🚀 Generate PowerPoint"):
                     desc_text = row.get('description', '')
                     est_height_d = estimate_text_height(desc_text, size_description, text_width)
                     add_formatted_text_box(new_slide, desc_text, left_align, current_top, text_width, est_height_d, font_description, size_description)
-                    current_top += est_height_d + (4 * x_margin)
+                    current_top += est_height_d + section_gap
 
 
                     # --- [3] Review Evaluation Session ---
@@ -222,7 +232,7 @@ if st.button("🚀 Generate PowerPoint"):
                 ppt_output = BytesIO()
                 prs.save(ppt_output)
                 
-                st.success("✨ Slides generated successfully with custom background, perfect margins, and dynamic spacing!")
+                st.success("✨ Slides generated successfully with perfect margins and dynamic spacing!")
                 st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Final_Session_Deck.pptx")
                 
             except Exception as e:
