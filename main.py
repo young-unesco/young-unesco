@@ -3,7 +3,6 @@ import pandas as pd
 from pptx import Presentation
 from pptx.util import Inches, Pt
 from pptx.enum.text import MSO_AUTO_SIZE
-from pptx.enum.shapes import MSO_SHAPE
 from pptx.dml.color import RGBColor
 import os
 import math
@@ -103,7 +102,8 @@ if st.button("🚀 Generate PowerPoint"):
             prs.slide_height = Inches(5.625)
             
             # --- Global Layout Configuration ---
-            left_align = Inches(0.5)
+            # Increased margins significantly to shrink overall content width by roughly 1/3
+            left_align = Inches(1.5)
             slide_w = prs.slide_width
             slide_h = prs.slide_height
             text_width = slide_w - (left_align * 2)
@@ -125,15 +125,10 @@ if st.button("🚀 Generate PowerPoint"):
                 except Exception:
                     pass
                 
-                # B. DRAW HEADER BAR (Green)
-                bar_h = Inches(0.08)
-                shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, slide_w, bar_h)
-                shape.fill.solid()
-                shape.fill.fore_color.rgb = RGBColor(0, 178, 169) # UNESCO Green
-                shape.line.fill.background() 
+                # (Removed Green Header Bar Code completely based on user request)
 
-                # C. STATIC HEADER SECTION
-                # Category (Session) & Score formatting - Font changed to Inter
+                # B. STATIC HEADER SECTION
+                # Category (Session) & Score formatting
                 session_str = str(row.get('session', '')).strip()
                 score_str = str(row.get('score', '')).strip()
                 if score_str.endswith('.0'): score_str = score_str[:-2]
@@ -143,7 +138,7 @@ if st.button("🚀 Generate PowerPoint"):
                 cat_height = Inches(0.2)
                 add_formatted_text_box(slide, header_meta, left_align, cat_top, text_width, cat_height, font_name="Inter", font_size=11, color=(80, 80, 80), is_bold=True)
                 
-                # ID & Title formatting - Font changed to Inter
+                # ID & Title formatting 
                 id_val = str(row.get('id', '')).strip()
                 if id_val.endswith('.0'): id_val = id_val[:-2]
                 title_val = str(row.get('title', '')).strip()
@@ -170,8 +165,9 @@ if st.button("🚀 Generate PowerPoint"):
                         presenter_list.append(p_str)
                 final_presenters = ", ".join(presenter_list)
 
+                # Fixed icon sizes strictly as requested
                 if os.path.exists('icon_presenters.png'):
-                    pic1 = slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(1.1))
+                    pic1 = slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(0.81), height=Inches(0.22))
                     current_top += pic1.height + x_margin
                 else:
                     current_top += x_margin
@@ -182,7 +178,7 @@ if st.button("🚀 Generate PowerPoint"):
 
                 # --- Section 2: Project Description ---
                 if os.path.exists('icon_description.png'):
-                    pic2 = slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.5))
+                    pic2 = slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.29), height=Inches(0.22))
                     current_top += pic2.height + x_margin
                 else:
                     current_top += x_margin
@@ -194,7 +190,7 @@ if st.button("🚀 Generate PowerPoint"):
 
                 # --- Section 3: Review Evaluation ---
                 if os.path.exists('icon_review.png'):
-                    pic3 = slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.4))
+                    pic3 = slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.17), height=Inches(0.22))
                     current_top += pic3.height + x_margin
                 else:
                     current_top += x_margin
@@ -206,7 +202,7 @@ if st.button("🚀 Generate PowerPoint"):
             # Output generation
             ppt_output = BytesIO()
             prs.save(ppt_output)
-            st.success("✨ PPT generated completely from scratch with your exact specifications!")
+            st.success("✨ PPT generated! Unwanted shapes removed, icons resized, and margins increased.")
             st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Automated_Session_Deck.pptx")
             
         except Exception as e:
