@@ -123,4 +123,72 @@ if st.button("🚀 Generate PowerPoint"):
                 
                 # B. TITLE - Optimized for Zero Margin & 1.0 Spacing
                 id_val, title_val = str(row.get('id', '')).strip(), str(row.get('title', '')).strip()
-                if id_val.endswith('.
+                if id_val.endswith('.0'): id_val = id_val[:-2]
+                full_title = f"#{id_val} {title_val}" if id_val else title_val
+                
+                title_top = cat_top + cat_h 
+                # Calculating height with tight=True to remove extra margins
+                h_title_est = estimate_text_height(full_title, 18, text_width, line_spacing=1.0, tight=True)
+                add_formatted_text_box(slide, full_title, left_align, title_top, text_width, h_title_est, font_name="Inter", font_size=18, is_bold=True, line_spacing=1.0)
+
+                # C. CONTENT ENGINE
+                start_top = title_top + h_title_est + Inches(0.1) # Small gap after tight title
+                
+                icon_h = Inches(0.22)
+                total_fixed_h = (icon_h * 3) + (x_margin * 3) + (section_gap * 2)
+                available_h = slide_h - start_top - Inches(0.4) 
+
+                presenters = ", ".join([f"{str(row.get(f'p{i}_first',''))} {str(row.get(f'p{i}_last',''))} ({str(row.get(f'p{i}_org',''))})".strip() for i in range(1,6) if str(row.get(f'p{i}_first',''))])
+                description = str(row.get('description', ''))
+                comments = str(row.get('comments', ''))
+
+                # Smart Compression Logic
+                f_size, l_space = 8.5, 1.15 
+                
+                current_total_h = estimate_text_height(presenters, f_size, text_width, l_space) + \
+                                  estimate_text_height(description, f_size, text_width, l_space) + \
+                                  estimate_text_height(comments, f_size, text_width, l_space) + total_fixed_h
+                
+                if current_total_h > available_h:
+                    l_space = 1.0
+                    current_total_h = estimate_text_height(presenters, f_size, text_width, l_space) + \
+                                      estimate_text_height(description, f_size, text_width, l_space) + \
+                                      estimate_text_height(comments, f_size, text_width, l_space) + total_fixed_h
+                
+                if current_total_h > available_h:
+                    f_size = 7.5
+                    current_total_h = estimate_text_height(presenters, f_size, text_width, l_space) + \
+                                      estimate_text_height(description, f_size, text_width, l_space) + \
+                                      estimate_text_height(comments, f_size, text_width, l_space) + total_fixed_h
+
+                # DRAWING
+                current_top = start_top
+                if os.path.exists('icon_presenters.png'):
+                    slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(0.81), height=icon_h)
+                    current_top += icon_h + x_margin
+                h_p_est = estimate_text_height(presenters, f_size, text_width, l_space)
+                add_formatted_text_box(slide, presenters, left_align, current_top, text_width, h_p_est, font_size=f_size, line_spacing=l_space)
+                current_top += h_p_est + section_gap
+
+                if os.path.exists('icon_description.png'):
+                    slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.29), height=icon_h)
+                    current_top += icon_h + x_margin
+                h_d_est = estimate_text_height(description, f_size, text_width, l_space)
+                add_formatted_text_box(slide, description, left_align, current_top, text_width, h_d_est, font_size=f_size, line_spacing=l_space)
+                current_top += h_d_est + section_gap
+
+                if os.path.exists('icon_review.png'):
+                    slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.17), height=icon_h)
+                    current_top += icon_h + x_margin
+                h_r_est = estimate_text_height(comments, f_size, text_width, l_space)
+                add_formatted_text_box(slide, comments, left_align, current_top, text_width, h_r_est, font_size=f_size, line_spacing=l_space)
+
+            ppt_output = BytesIO()
+            prs.save(ppt_output)
+            st.success("✨ PPT generated! Title margins and spacing optimized.")
+            st.download_button(label="📥 Download PPT", data=ppt_output.getvalue(), file_name="Smart_Final_Deck.pptx")
+            
+        except Exception as e:
+            st.error(f"Error: {e}")
+    else:
+        st.warning("Please upload a CSV file.")
