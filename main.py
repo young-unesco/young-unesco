@@ -3,7 +3,8 @@ import pandas as pd
 from pptx import Presentation
 from pptx.util import Inches, Pt
 from pptx.enum.text import MSO_AUTO_SIZE
-import copy
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.dml.color import RGBColor
 import os
 import math
 from io import BytesIO
@@ -30,227 +31,162 @@ if not check_password():
     st.stop()
 
 # --- 2. PPT Helper Functions ---
-top_general_keys = ['session', 'score', 'id', 'title']
-
-def replace_text_safely(shape, key, value):
-    """Safely replaces text placeholders in the top section while maintaining the original formatting."""
-    if not shape.has_text_frame: return
-    placeholder = f"{{{{{key}}}}}"
-    if placeholder in shape.text_frame.text:
-        for para in shape.text_frame.paragraphs:
-            if placeholder in para.text:
-                new_text = para.text.replace(placeholder, str(value))
-                if para.runs:
-                    para.runs[0].text = new_text
-                    for i in range(1, len(para.runs)):
-                        para.runs[i].text = ""
 
 def estimate_text_height(text, font_size_pt, width_emu):
-    """Dynamically estimates the required text box height optimized for Inter 8.5pt with zero buffer."""
+    """Estimates text box height for Inter 8.5pt to ensure tight layout stacking."""
     if not text: return Inches(0.01)
-    
     width_inches = width_emu / 914400 
     width_pt = width_inches * 72 
-    
-    # Precision tuning: Average character width ratio for Inter font
     avg_char_width_pt = font_size_pt * 0.48 
     chars_per_line = max(1, int(width_pt / avg_char_width_pt))
-    
     total_lines = 0
     for paragraph in str(text).split('\n'):
         paragraph = paragraph.strip()
-        if len(paragraph) == 0:
-            total_lines += 1
-        else:
-            total_lines += math.ceil(len(paragraph) / chars_per_line)
-            
-    # Calculate height using 1.15x line spacing + absolute minimum 0.05 inch safety buffer
-    height_inches = (total_lines * font_size_pt * 1.15) / 72
+        if len(paragraph) == 0: total_lines += 1
+        else: total_lines += math.ceil(len(paragraph) / chars_per_line)
+    height_inches = (total_lines * font_size_pt * 1.25) / 72
     return Inches(height_inches) + Inches(0.05)
 
-def add_formatted_text_box(slide, text, left, top, width, height, font_name='Inter', font_size=8.5):
-    """Creates a text box with Auto-Fit and strict zero internal margins/spacing."""
+def add_formatted_text_box(slide, text, left, top, width, height, font_name='Inter', font_size=8.5, is_bold=False, color=None):
+    """Creates a standardized text box with zero internal padding and specific font settings."""
     tx_box = slide.shapes.add_textbox(left, top, width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
-    
-    # Enable native PowerPoint shape-to-fit-text behavior
     tf.auto_size = MSO_AUTO_SIZE.SHAPE_TO_FIT_TEXT
-    
-    # Remove all internal padding from the text box
-    tf.margin_top = Inches(0)
-    tf.margin_bottom = Inches(0)
-    tf.margin_left = Inches(0)
-    tf.margin_right = Inches(0)
+    tf.margin_top = tf.margin_bottom = tf.margin_left = tf.margin_right = Inches(0)
     
     p = tf.paragraphs[0]
     p.text = str(text)
+    p.space_after = p.space_before = Pt(0)
     
-    # Force remove paragraph spacing added natively by PowerPoint
-    p.space_after = Pt(0)
-    p.space_before = Pt(0)
-    
-    # Apply global font configurations
     for run in p.runs:
         run.font.name = font_name
         run.font.size = Pt(font_size)
+        run.font.bold = is_bold
+        if color:
+            run.font.color.rgb = RGBColor(*color)
     return tx_box
 
-
 # --- 3. Main Streamlit Web UI ---
-st.title("📊 Training Session PPT Automator")
-st.write("Upload your CSV data below. Backgrounds, Inter font, and spacing are fully automated!")
+st.title("📊 Dynamic PPT Automator (No-Template Edition)")
+st.write("Generating professional UNESCO-style decks directly from data. No template file required.")
 
-data_file = st.file_uploader("Upload Data File (CSV UTF-8 Recommended)", type=['csv'])
+data_file = st.file_uploader("Upload Data File (CSV)", type=['csv'])
 
 if st.button("🚀 Generate PowerPoint"):
     if data_file:
-        if not os.path.exists('template.pptx'):
-            st.error("❌ System Error: 'template.pptx' not found in the repository.")
-        else:
+        try:
+            # Robust CSV Reader with fallbacks for international characters
             try:
-                # Upgraded robust CSV encoding reader (handles French/European characters better)
+                df = pd.read_csv(data_file, encoding='utf-8-sig')
+            except Exception:
                 try:
-                    df = pd.read_csv(data_file, encoding='utf-8-sig')
+                    data_file.seek(0)
+                    df = pd.read_csv(data_file, encoding='cp1252') # European/French fallback
                 except Exception:
-                    try:
-                        data_file.seek(0)
-                        df = pd.read_csv(data_file, encoding='utf-8')
-                    except Exception:
-                        try:
-                            data_file.seek(0)
-                            # CP1252 handles French/European characters effectively
-                            df = pd.read_csv(data_file, encoding='cp1252')
-                        except Exception:
-                            data_file.seek(0)
-                            # Fallback to Korean CP949 and force replace unreadable characters
-                            df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
-                df = df.fillna('')
+                    data_file.seek(0)
+                    df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
+            df = df.fillna('')
+            
+            # Initialize a blank 16:9 presentation
+            prs = Presentation()
+            prs.slide_width = Inches(10)
+            prs.slide_height = Inches(5.625)
+            
+            # --- Global Layout Configuration ---
+            left_align = Inches(0.5)
+            slide_w = prs.slide_width
+            slide_h = prs.slide_height
+            text_width = slide_w - (left_align * 2)
+            icon_top_margin = Inches(0.25)
+            x_margin = Inches(0.05)
+            
+            for index, row in df.iterrows():
+                # Add a blank slide (Layout 6 is 'Blank' in default PPT)
+                slide = prs.slides.add_slide(prs.slide_layouts[6])
                 
-                prs = Presentation('template.pptx')
-                source_slide = prs.slides[0]
-                slide_width = prs.slide_width 
-                slide_height = prs.slide_height
+                # A. DRAW BACKGROUND
+                if os.path.exists('background.png'):
+                    slide.shapes.add_picture('background.png', 0, 0, width=slide_w, height=slide_h)
                 
-                # ==========================================
-                # 🎨 Design & Layout Configuration
-                # ==========================================
-                x_margin = Inches(0.05)       # Tight margin between icon and text
-                icon_top_margin = Inches(0.25) # Exact 0.25 inch margin applied before next sections
-                left_align = Inches(0.5)      
+                # B. DRAW UNESCO HEADER BARS (Blue & Green)
+                # Drawing a thin green bar at the very top
+                bar_h = Inches(0.08)
+                shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, slide_w, bar_h)
+                shape.fill.solid()
+                shape.fill.fore_color.rgb = RGBColor(0, 178, 169) # UNESCO Green
+                shape.line.fill.background() # Remove border
                 
-                text_width = slide_width - (left_align * 2)
+                # C. INSERT LOGO
+                if os.path.exists('logo.png'):
+                    slide.shapes.add_picture('logo.png', left_align, Inches(0.2), height=Inches(0.4))
 
-                presenters_icon_w = Inches(1.1)
-                description_icon_w = Inches(1.5)
-                review_icon_w = Inches(1.4)
-
-                # Global Font Settings
-                global_font = "Inter"      
-                global_size = 8.5
-                # ==========================================
-
-                for index, row in df.iterrows():
-                    new_slide = prs.slides.add_slide(prs.slide_layouts[6])
-
-                    # Clear default system placeholders
-                    for shp in new_slide.shapes:
-                        if shp.is_placeholder:
-                            sp = shp.element
-                            sp.getparent().remove(sp)
-
-                    # Initialize background image layer (if exists in repo)
-                    try:
-                        if os.path.exists('background.png'):
-                            new_slide.shapes.add_picture('background.png', 0, 0, width=slide_width, height=slide_height)
-                        elif os.path.exists('background.jpg'):
-                            new_slide.shapes.add_picture('background.jpg', 0, 0, width=slide_width, height=slide_height)
-                    except Exception:
-                        pass 
-
-                    # Replicate master layout slide elements on top of the background
-                    for shape in source_slide.shapes:
-                        new_slide.shapes.element.append(copy.deepcopy(shape.element))
-
-                    # Map static header placeholders (Title, Session, Score)
-                    for shape in new_slide.shapes:
-                        if shape.has_text_frame:
-                            for key in top_general_keys:
-                                if key in df.columns:
-                                    val = str(row[key]).strip()
-                                    if (key == 'id' or key == 'score') and val.endswith('.0'):
-                                        val = val[:-2]
-                                    replace_text_safely(shape, key, val)
-
-                    # ==============================================================
-                    # 🚀 Dynamic Layout Generation Flow
-                    # ==============================================================
-                    current_top = Inches(1.6) 
-
-                    # --- [1] Presenters Session ---
-                    presenter_list = []
-                    for i in range(1, 6):
-                        first, last = str(row.get(f'p{i}_first', '')).strip(), str(row.get(f'p{i}_last', '')).strip()
-                        org = str(row.get(f'p{i}_org', '')).strip()
-                        country = str(row.get(f'p{i}_country', '')).strip() if i == 1 else ""
-                        if first or last:
-                            details = [d for d in [org, country] if d]
-                            p_str = f"{first} {last} ({', '.join(details)})" if details else f"{first} {last}"
-                            presenter_list.append(p_str.strip())
-                            
-                    final_presenters = ", ".join(presenter_list)
-
-                    if os.path.exists('icon_presenters.png'):
-                        pic1 = new_slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=presenters_icon_w)
-                        current_top += pic1.height + x_margin
-                    else: 
-                        current_top += x_margin
-
-                    est_height_p = estimate_text_height(final_presenters, global_size, text_width)
-                    add_formatted_text_box(new_slide, final_presenters, left_align, current_top, text_width, est_height_p, global_font, global_size)
-                    
-                    # Add exactly 0.25 inch margin before the next section
-                    current_top += est_height_p + icon_top_margin
-
-
-                    # --- [2] Project Description Session ---
-                    if os.path.exists('icon_description.png'):
-                        pic2 = new_slide.shapes.add_picture('icon_description.png', left_align, current_top, width=description_icon_w)
-                        current_top += pic2.height + x_margin
-                    else: 
-                        current_top += x_margin
-
-                    desc_text = row.get('description', '')
-                    est_height_d = estimate_text_height(desc_text, global_size, text_width)
-                    add_formatted_text_box(new_slide, desc_text, left_align, current_top, text_width, est_height_d, global_font, global_size)
-                    
-                    # Add exactly 0.25 inch margin before the next section
-                    current_top += est_height_d + icon_top_margin
-
-
-                    # --- [3] Review Evaluation Session ---
-                    if os.path.exists('icon_review.png'):
-                        pic3 = new_slide.shapes.add_picture('icon_review.png', left_align, current_top, width=review_icon_w)
-                        current_top += pic3.height + x_margin
-                    else: 
-                        current_top += x_margin
-
-                    review_text = row.get('comments', '')
-                    est_height_r = estimate_text_height(review_text, global_size, text_width)
-                    add_formatted_text_box(new_slide, review_text, left_align, current_top, text_width, est_height_r, global_font, global_size)
-
-                # Remove the original master slide and save the output
-                rId = prs.slides._sldIdLst[0].rId
-                prs.part.drop_rel(rId)
-                del prs.slides._sldIdLst[0]
-
-                ppt_output = BytesIO()
-                prs.save(ppt_output)
+                # D. STATIC HEADER SECTION (Session, Score, Title)
+                # Session and Score line
+                session_str = str(row.get('session', '')).strip()
+                score_str = str(row.get('score', '')).strip()
+                if score_str.endswith('.0'): score_str = score_str[:-2]
+                header_meta = f"[source: 1] {session_str}  (★{score_str}.0)"
+                add_formatted_text_box(slide, header_meta, left_align, Inches(0.4), text_width, Inches(0.3), font_size=11, color=(80, 80, 80))
                 
-                st.success("✨ Slides generated successfully with perfect margins and dynamic spacing!")
-                st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Final_Session_Deck.pptx")
+                # ID and Title line
+                id_val = str(row.get('id', '')).strip()
+                if id_val.endswith('.0'): id_val = id_val[:-2]
+                title_val = str(row.get('title', '')).strip()
+                full_title = f"#{id_val} {title_val}"
+                add_formatted_text_box(slide, full_title, left_align, Inches(0.7), text_width, Inches(0.6), font_size=18, is_bold=True)
+
+                # ==============================================================
+                # 🚀 DYNAMIC CONTENT ENGINE
+                # ==============================================================
+                current_top = Inches(1.6) # Start content below the header section
+
+                # --- Section 1: Presenters ---
+                presenter_list = []
+                for i in range(1, 6):
+                    f, l = str(row.get(f'p{i}_first', '')).strip(), str(row.get(f'p{i}_last', '')).strip()
+                    org = str(row.get(f'p{i}_org', '')).strip()
+                    country = str(row.get(f'p{i}_country', '')).strip() if i == 1 else ""
+                    if f or l:
+                        details = [d for d in [org, country] if d]
+                        p_str = f"{f} {l} ({', '.join(details)})" if details else f"{f} {l}"
+                        presenter_list.append(p_str)
+                final_presenters = ", ".join(presenter_list)
+
+                if os.path.exists('icon_presenters.png'):
+                    pic1 = slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(1.1))
+                    current_top += pic1.height + x_margin
                 
-            except Exception as e:
-                st.error(f"Error during processing: {e}")
+                h_p = estimate_text_height(final_presenters, 8.5, text_width)
+                add_formatted_text_box(slide, final_presenters, left_align, current_top, text_width, h_p)
+                current_top += h_p + icon_top_margin
+
+                # --- Section 2: Project Description ---
+                if os.path.exists('icon_description.png'):
+                    pic2 = slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.5))
+                    current_top += pic2.height + x_margin
+                
+                desc_txt = str(row.get('description', ''))
+                h_d = estimate_text_height(desc_txt, 8.5, text_width)
+                add_formatted_text_box(slide, desc_txt, left_align, current_top, text_width, h_d)
+                current_top += h_d + icon_top_margin
+
+                # --- Section 3: Review Evaluation ---
+                if os.path.exists('icon_review.png'):
+                    pic3 = slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.4))
+                    current_top += pic3.height + x_margin
+                
+                comm_txt = str(row.get('comments', ''))
+                h_r = estimate_text_height(comm_txt, 8.5, text_width)
+                add_formatted_text_box(slide, comm_txt, left_align, current_top, text_width, h_r)
+
+            # Save and provide download link
+            ppt_output = BytesIO()
+            prs.save(ppt_output)
+            st.success("✨ PPT generated from scratch! No template file was used.")
+            st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Automated_Session_Deck.pptx")
+            
+        except Exception as e:
+            st.error(f"Error: {e}")
     else:
-        st.warning("Please upload a CSV file to begin.")
+        st.warning("Please upload a CSV file.")
