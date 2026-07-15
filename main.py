@@ -101,7 +101,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Int
 st.title("📊 Training Session PPT Automator")
 st.write("Upload your CSV data below. Backgrounds, Inter font, and spacing are fully automated!")
 
-data_file = st.file_uploader("Upload Data File (CSV)", type=['csv'])
+data_file = st.file_uploader("Upload Data File (CSV UTF-8 Recommended)", type=['csv'])
 
 if st.button("🚀 Generate PowerPoint"):
     if data_file:
@@ -109,16 +109,22 @@ if st.button("🚀 Generate PowerPoint"):
             st.error("❌ System Error: 'template.pptx' not found in the repository.")
         else:
             try:
-                # Highly robust CSV encoding reader with multiple fallbacks
+                # Upgraded robust CSV encoding reader (handles French/European characters better)
                 try:
                     df = pd.read_csv(data_file, encoding='utf-8-sig')
                 except Exception:
                     try:
                         data_file.seek(0)
-                        df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
+                        df = pd.read_csv(data_file, encoding='utf-8')
                     except Exception:
-                        data_file.seek(0)
-                        df = pd.read_csv(data_file, encoding='latin-1', encoding_errors='replace')
+                        try:
+                            data_file.seek(0)
+                            # CP1252 handles French/European characters effectively
+                            df = pd.read_csv(data_file, encoding='cp1252')
+                        except Exception:
+                            data_file.seek(0)
+                            # Fallback to Korean CP949 and force replace unreadable characters
+                            df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
                 df = df.fillna('')
                 
                 prs = Presentation('template.pptx')
@@ -130,7 +136,7 @@ if st.button("🚀 Generate PowerPoint"):
                 # 🎨 Design & Layout Configuration
                 # ==========================================
                 x_margin = Inches(0.05)       # Tight margin between icon and text
-                section_gap = Inches(0.1)     # Minimal gap after text before the next icon
+                icon_top_margin = Inches(0.25) # Exact 0.25 inch margin applied before next sections
                 left_align = Inches(0.5)      
                 
                 text_width = slide_width - (left_align * 2)
@@ -203,7 +209,8 @@ if st.button("🚀 Generate PowerPoint"):
                     est_height_p = estimate_text_height(final_presenters, global_size, text_width)
                     add_formatted_text_box(new_slide, final_presenters, left_align, current_top, text_width, est_height_p, global_font, global_size)
                     
-                    current_top += est_height_p + section_gap
+                    # Add exactly 0.25 inch margin before the next section
+                    current_top += est_height_p + icon_top_margin
 
 
                     # --- [2] Project Description Session ---
@@ -217,7 +224,8 @@ if st.button("🚀 Generate PowerPoint"):
                     est_height_d = estimate_text_height(desc_text, global_size, text_width)
                     add_formatted_text_box(new_slide, desc_text, left_align, current_top, text_width, est_height_d, global_font, global_size)
                     
-                    current_top += est_height_d + section_gap
+                    # Add exactly 0.25 inch margin before the next section
+                    current_top += est_height_d + icon_top_margin
 
 
                     # --- [3] Review Evaluation Session ---
