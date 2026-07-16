@@ -27,26 +27,7 @@ def verify_password():
 if not check_password():
     st.stop()
 
-# --- 2. Data Cleaning Function (NEW) ---
-def clean_data(val, is_number=False):
-    """
-    Bulletproof text sanitizer. 
-    Destroys string representations of pandas NaNs ('nan', 'None', 'null') 
-    and optionally strips trailing '.0' from numerical IDs or scores.
-    """
-    if pd.isna(val): 
-        return ""
-    text = str(val).strip()
-    if text.lower() in ['nan', 'none', 'null', '']: 
-        return ""
-    
-    # Recursively remove trailing '.0' only for number fields (score, id)
-    if is_number:
-        while text.endswith('.0'):
-            text = text[:-2]
-    return text
-
-# --- 3. PPT Helper Functions ---
+# --- 2. PPT Helper Functions ---
 def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
     """Calculates high-precision box height based on Inter font characteristics."""
     text = str(text).strip()
@@ -88,7 +69,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Int
             run.font.color.rgb = RGBColor(*color)
     return tx_box
 
-# --- 4. Main Streamlit Web UI ---
+# --- 3. Main Streamlit Web UI ---
 st.title("📊 Smart PPT Automator")
 st.write("Ensuring pixel-perfect text boxes and dynamic vertical balancing.")
 
@@ -106,6 +87,9 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                     try: data_file.seek(0); df = pd.read_csv(data_file, encoding='cp1252')
                     except Exception: data_file.seek(0); df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
             
+            # (User's working logic) nan(결측치)을 실제 빈 문자열("")로 미리 변환하여 에러 방지
+            df = df.fillna('')
+            
             prs = Presentation()
             prs.slide_width, prs.slide_height = Inches(10), Inches(5.625)
             
@@ -120,50 +104,66 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                     slide.shapes.add_picture('background.png', 0, 0, width=slide_w, height=slide_h)
 
                 # ==============================================================
-                # A. HEADER Row (Bulletproof Parsing applied)
+                # A. HEADER Row & TITLE Row (User's working .0 removal logic)
                 # ==============================================================
-                session_str = clean_data(row.get('session'))
-                score_str = clean_data(row.get('score'), is_number=True) 
+                session_val = str(row.get('session', '')).strip()
+                if session_val.lower() == 'nan': session_val = ""
                 
-                header_meta = f"{session_str} (★{score_str})" if score_str else session_str
+                score_val = str(row.get('score', '')).strip()
+                if score_val.lower() == 'nan': score_val = ""
+                if score_val.endswith('.0'): score_val = score_val[:-2] # 48.0 방지 로직 적용
+                
+                header_meta = f"{session_val} (★{score_val})" if score_val else session_val
                 cat_top, cat_h = Inches(0.23), Inches(0.2)
                 add_formatted_text_box(slide, header_meta, left_align, cat_top, text_width, cat_h, font_name="Inter", font_size=11, color=(80, 80, 80), is_bold=True)
                 
-                # ==============================================================
-                # B. TITLE Row
-                # ==============================================================
-                id_str = clean_data(row.get('id'), is_number=True)
-                title_val = clean_data(row.get('title'))
+                id_val = str(row.get('id', '')).strip()
+                if id_val.lower() == 'nan': id_val = ""
+                if id_val.endswith('.0'): id_val = id_val[:-2] # 48.0 방지 로직 적용
+                
+                title_val = str(row.get('title', '')).strip()
+                if title_val.lower() == 'nan': title_val = ""
                         
-                full_title = f"#{id_str} {title_val}" if id_str else title_val
+                full_title = f"#{id_val} {title_val}" if id_val else title_val
                 title_top = cat_top + cat_h 
                 h_title_est = estimate_text_height(full_title, 18, text_width, line_spacing=1.0)
                 add_formatted_text_box(slide, full_title, left_align, title_top, text_width, h_title_est, font_name="Inter", font_size=18, is_bold=True, line_spacing=1.0)
 
                 # ==============================================================
-                # C. DYNAMIC CONTENT ENGINE (Presenters, Description, Comments)
+                # C. DYNAMIC CONTENT ENGINE (Presenters) - User's exact working logic
                 # ==============================================================
                 start_top = title_top + h_title_est + Inches(0.1)
                 available_h = slide_h - start_top - Inches(0.1) 
                 icon_h = Inches(0.22)
                 
-                # Presenter Extraction: Ghost texts totally blocked by clean_data()
                 presenter_list = []
                 for i in range(1, 6):
-                    first = clean_data(row.get(f'p{i}_first'))
-                    last = clean_data(row.get(f'p{i}_last'))
-                    org = clean_data(row.get(f'p{i}_org'))
-                    country = clean_data(row.get(f'p{i}_country')) if f'p{i}_country' in row else ""
+                    first = str(row.get(f'p{i}_first', '')).strip()
+                    last = str(row.get(f'p{i}_last', '')).strip()
+                    org = str(row.get(f'p{i}_org', '')).strip()
+                    country = str(row.get(f'p{i}_country', '')).strip() if f'p{i}_country' in row else ""
+                    
+                    # Prevent 'nan' text bug from pandas conversion
+                    if first.lower() == 'nan': first = ""
+                    if last.lower() == 'nan': last = ""
+                    if org.lower() == 'nan': org = ""
+                    if country.lower() == 'nan': country = ""
 
+                    # 성이나 이름 중 하나라도 실제 텍스트가 있는 경우에만 리스트에 추가
                     if first or last:
                         name = f"{first} {last}".strip()
                         details = [d for d in [org, country] if d]
                         p_str = f"{name} ({', '.join(details)})" if details else name
                         presenter_list.append(p_str)
 
+                # 가공된 텍스트: 데이터가 있는 사람들만 쉼표(", ")로 연결
                 presenters = ", ".join(presenter_list)
-                description = clean_data(row.get('description'))
-                comments = clean_data(row.get('comments'))
+                
+                description = str(row.get('description', '')).strip()
+                if description.lower() == 'nan': description = ""
+                
+                comments = str(row.get('comments', '')).strip()
+                if comments.lower() == 'nan': comments = ""
 
                 # --- Dynamic Font Sizing ---
                 f_size, l_space = 8.5, 1.5 
@@ -221,7 +221,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
 
             ppt_output = BytesIO()
             prs.save(ppt_output)
-            st.success("✨ PPT generated! Ghost spaces and dirty formats are perfectly handled.")
+            st.success("✨ PPT generated! Logic completely synced with the working version.")
             st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck.pptx")
                 
         except Exception as e:
