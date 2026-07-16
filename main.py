@@ -31,9 +31,8 @@ if not check_password():
 
 def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
     """
-    (Updated) High-precision height calculator that applies the 
-    Inter font's exact aspect ratio (0.47) and accounts for 
-    PPT's actual line spacing rendering (1.2 multiplier).
+    High-precision height calculator applying the exact aspect ratio (0.47) 
+    of the Inter font and PPT's actual line spacing rendering (1.2 multiplier).
     """
     text = str(text).strip()
     if not text: return Inches(0.01)
@@ -54,7 +53,7 @@ def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
     return Inches(height_inches)
 
 def add_formatted_text_box(slide, text, left, top, width, height, font_name='Inter', font_size=8.5, is_bold=False, color=None, line_spacing=1.5):
-    """(Updated) Assigns the exact calculated height so the box fits the text perfectly from the start."""
+    """Assigns the exact calculated height so the box fits the text perfectly from the start."""
     tx_box = slide.shapes.add_textbox(left, top, width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
@@ -83,6 +82,7 @@ data_file = st.file_uploader("Upload Data File (CSV)", type=['csv'])
 if st.button("🚀 Generate Optimized PowerPoint"):
     if data_file:
         try:
+            # Handle encoding issues gracefully
             try:
                 df = pd.read_csv(data_file, encoding='utf-8-sig')
             except Exception:
@@ -90,6 +90,8 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 except Exception:
                     try: data_file.seek(0); df = pd.read_csv(data_file, encoding='cp1252')
                     except Exception: data_file.seek(0); df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
+            
+            # Fill NaN values with empty strings to prevent errors
             df = df.fillna('')
             
             prs = Presentation()
@@ -99,119 +101,4 @@ if st.button("🚀 Generate Optimized PowerPoint"):
             left_align = Inches(0.22)
             slide_w, slide_h = prs.slide_width, prs.slide_height
             text_width = slide_w - (left_align * 2)
-            x_margin = Inches(0.05) 
-            
-            for index, row in df.iterrows():
-                slide = prs.slides.add_slide(prs.slide_layouts[6])
-                if os.path.exists('background.png'):
-                    slide.shapes.add_picture('background.png', 0, 0, width=slide_w, height=slide_h)
-
-                # A. HEADER Row (수정됨: .0 강제 추가 제거)
-                session_str, score_str = str(row.get('session', '')).strip(), str(row.get('score', '')).strip()
-                if score_str.endswith('.0'): score_str = score_str[:-2]
-                
-                # 별점 포맷 수정: 강제로 붙던 .0을 제거했습니다.
-                header_meta = f"{session_str} (★{score_str})" if score_str else session_str
-                
-                cat_top, cat_h = Inches(0.23), Inches(0.2)
-                add_formatted_text_box(slide, header_meta, left_align, cat_top, text_width, cat_h, font_name="Inter", font_size=11, color=(80, 80, 80), is_bold=True)
-                
-                # B. TITLE Row
-                id_val, title_val = str(row.get('id', '')).strip(), str(row.get('title', '')).strip()
-                if id_val.endswith('.0'): id_val = id_val[:-2]
-                full_title = f"#{id_val} {title_val}" if id_val else title_val
-                title_top = cat_top + cat_h 
-                h_title_est = estimate_text_height(full_title, 18, text_width, line_spacing=1.0)
-                add_formatted_text_box(slide, full_title, left_align, title_top, text_width, h_title_est, font_name="Inter", font_size=18, is_bold=True, line_spacing=1.0)
-
-                # ==============================================================
-                # 🚀 DYNAMIC CONTENT OPTIMIZATION ENGINE
-                # ==============================================================
-                start_top = title_top + h_title_est + Inches(0.1)
-                available_h = slide_h - start_top - Inches(0.1) 
-                icon_h = Inches(0.22)
-                
-                # (수정됨: 발표자 데이터 클리닝 로직 강화 - 빈 괄호 제거)
-                presenter_list = []
-                for i in range(1, 6):
-                    p_first = str(row.get(f'p{i}_first', '')).strip()
-                    p_last = str(row.get(f'p{i}_last', '')).strip()
-                    p_org = str(row.get(f'p{i}_org', '')).strip()
-                    
-                    # 이름(first나 last)이 실제로 존재하는 경우에만 처리
-                    if p_first or p_last:
-                        full_name = f"{p_first} {p_last}".strip()
-                        # 소속(org)이 있으면 괄호를 붙이고, 없으면 이름만 추가
-                        if p_org:
-                            presenter_list.append(f"{full_name} ({p_org})")
-                        else:
-                            presenter_list.append(full_name)
-                            
-                presenters = ", ".join(presenter_list)
-                
-                description = str(row.get('description', '')).strip()
-                comments = str(row.get('comments', '')).strip()
-
-                # --- PHASE 1: Font Size Check ---
-                f_size, l_space = 8.5, 1.5 
-                
-                def get_required_h(fs, ls):
-                    return estimate_text_height(presenters, fs, text_width, ls) + \
-                           estimate_text_height(description, fs, text_width, ls) + \
-                           estimate_text_height(comments, fs, text_width, ls) + \
-                           (icon_h * 3) + (x_margin * 3)
-
-                if get_required_h(f_size, l_space) + (Inches(0.1) * 2) > available_h:
-                    f_size = 7.5
-                if get_required_h(f_size, l_space) + (Inches(0.1) * 2) > available_h:
-                    f_size = 6.5
-                if get_required_h(f_size, l_space) + (Inches(0.05) * 2) > available_h:
-                    l_space = 1.1
-
-                # --- PHASE 2: Dynamic Vertical Balancing ---
-                final_content_h = get_required_h(f_size, l_space)
-                min_section_gap = Inches(0.1)
-                
-                if final_content_h + (min_section_gap * 2) < available_h:
-                    leftover = available_h - final_content_h
-                    dynamic_gap = min(Inches(0.4), leftover / 2.5) 
-                else:
-                    dynamic_gap = min_section_gap
-
-                # ==============================================================
-                # 🚀 DRAWING PHASE
-                # ==============================================================
-                current_top = start_top
-                
-                # [1] Presenters (발표자가 있을 때만 렌더링)
-                if presenters:
-                    if os.path.exists('icon_presenters.png'):
-                        slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(0.81), height=icon_h); current_top += icon_h + x_margin
-                    h_p = estimate_text_height(presenters, f_size, text_width, l_space)
-                    add_formatted_text_box(slide, presenters, left_align, current_top, text_width, h_p, font_size=f_size, line_spacing=l_space)
-                    current_top += h_p + dynamic_gap
-
-                # [2] Description
-                if description:
-                    if os.path.exists('icon_description.png'):
-                        slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.29), height=icon_h); current_top += icon_h + x_margin
-                    h_d = estimate_text_height(description, f_size, text_width, l_space)
-                    add_formatted_text_box(slide, description, left_align, current_top, text_width, h_d, font_size=f_size, line_spacing=l_space)
-                    current_top += h_d + dynamic_gap
-
-                # [3] Comments
-                if comments:
-                    if os.path.exists('icon_review.png'):
-                        slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.17), height=icon_h); current_top += icon_h + x_margin
-                    h_r = estimate_text_height(comments, f_size, text_width, l_space)
-                    add_formatted_text_box(slide, comments, left_align, current_top, text_width, h_r, font_size=f_size, line_spacing=l_space)
-
-            ppt_output = BytesIO()
-            prs.save(ppt_output)
-            st.success("✨ PPT generated! Text boxes are now perfectly fitted without ghost spacing.")
-            st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck.pptx")
-                
-        except Exception as e:
-            st.error(f"Error: {e}")
-    else:
-        st.warning("Please upload a CSV file.")
+            x_margin = Inches(0.05)
