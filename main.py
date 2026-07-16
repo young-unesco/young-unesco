@@ -27,13 +27,28 @@ def verify_password():
 if not check_password():
     st.stop()
 
-# --- 2. PPT Helper Functions ---
+# --- 2. Data Cleaning Function (NEW) ---
+def clean_data(val, is_number=False):
+    """
+    Bulletproof text sanitizer. 
+    Destroys string representations of pandas NaNs ('nan', 'None', 'null') 
+    and optionally strips trailing '.0' from numerical IDs or scores.
+    """
+    if pd.isna(val): 
+        return ""
+    text = str(val).strip()
+    if text.lower() in ['nan', 'none', 'null', '']: 
+        return ""
+    
+    # Recursively remove trailing '.0' only for number fields (score, id)
+    if is_number:
+        while text.endswith('.0'):
+            text = text[:-2]
+    return text
 
+# --- 3. PPT Helper Functions ---
 def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
-    """
-    High-precision height calculator applying the exact aspect ratio (0.47) 
-    of the Inter font and PPT's actual line spacing rendering (1.2 multiplier).
-    """
+    """Calculates high-precision box height based on Inter font characteristics."""
     text = str(text).strip()
     if not text: return Inches(0.01)
     
@@ -53,7 +68,7 @@ def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
     return Inches(height_inches)
 
 def add_formatted_text_box(slide, text, left, top, width, height, font_name='Inter', font_size=8.5, is_bold=False, color=None, line_spacing=1.5):
-    """Assigns the exact calculated height so the box fits the text perfectly from the start."""
+    """Draws the text box strictly avoiding visual overlaps."""
     tx_box = slide.shapes.add_textbox(left, top, width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
@@ -73,7 +88,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Int
             run.font.color.rgb = RGBColor(*color)
     return tx_box
 
-# --- 3. Main Streamlit Web UI ---
+# --- 4. Main Streamlit Web UI ---
 st.title("📊 Smart PPT Automator")
 st.write("Ensuring pixel-perfect text boxes and dynamic vertical balancing.")
 
@@ -82,7 +97,7 @@ data_file = st.file_uploader("Upload Data File (CSV)", type=['csv'])
 if st.button("🚀 Generate Optimized PowerPoint"):
     if data_file:
         try:
-            # Handle encoding issues gracefully
+            # Multi-encoding fallback for safe loading
             try:
                 df = pd.read_csv(data_file, encoding='utf-8-sig')
             except Exception:
@@ -91,13 +106,9 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                     try: data_file.seek(0); df = pd.read_csv(data_file, encoding='cp1252')
                     except Exception: data_file.seek(0); df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
             
-            # Fill NaN values with empty strings to prevent errors
-            df = df.fillna('')
-            
             prs = Presentation()
             prs.slide_width, prs.slide_height = Inches(10), Inches(5.625)
             
-            # Global Margins
             left_align = Inches(0.22)
             slide_w, slide_h = prs.slide_width, prs.slide_height
             text_width = slide_w - (left_align * 2)
@@ -109,38 +120,20 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                     slide.shapes.add_picture('background.png', 0, 0, width=slide_w, height=slide_h)
 
                 # ==============================================================
-                # A. HEADER Row (Bulletproof Number Formatting)
+                # A. HEADER Row (Bulletproof Parsing applied)
                 # ==============================================================
-                session_raw = str(row.get('session', '')).replace('nan', '').strip()
-                score_raw = str(row.get('score', '')).replace('nan', '').strip()
+                session_str = clean_data(row.get('session'))
+                score_str = clean_data(row.get('score'), is_number=True) 
                 
-                score_str = ""
-                if score_raw:
-                    try:
-                        # Force mathematical conversion to remove arbitrary text/zeros
-                        score_f = float(score_raw)
-                        # Format as integer (4) if whole number, else float (4.5)
-                        score_str = f"{int(score_f)}" if score_f.is_integer() else f"{score_f}"
-                    except ValueError:
-                        # Fallback for unexpected non-numeric text
-                        score_str = score_raw
-                        if score_str.endswith('.0'): score_str = score_str[:-2]
-                
-                header_meta = f"{session_raw} (★{score_str})" if score_str else session_raw
+                header_meta = f"{session_str} (★{score_str})" if score_str else session_str
                 cat_top, cat_h = Inches(0.23), Inches(0.2)
                 add_formatted_text_box(slide, header_meta, left_align, cat_top, text_width, cat_h, font_name="Inter", font_size=11, color=(80, 80, 80), is_bold=True)
                 
+                # ==============================================================
                 # B. TITLE Row
-                id_raw = str(row.get('id', '')).replace('nan', '').strip()
-                title_val = str(row.get('title', '')).replace('nan', '').strip()
-                
-                id_str = ""
-                if id_raw:
-                    try:
-                        id_str = str(int(float(id_raw)))
-                    except ValueError:
-                        id_str = id_raw
-                        if id_str.endswith('.0'): id_str = id_str[:-2]
+                # ==============================================================
+                id_str = clean_data(row.get('id'), is_number=True)
+                title_val = clean_data(row.get('title'))
                         
                 full_title = f"#{id_str} {title_val}" if id_str else title_val
                 title_top = cat_top + cat_h 
@@ -148,36 +141,31 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 add_formatted_text_box(slide, full_title, left_align, title_top, text_width, h_title_est, font_name="Inter", font_size=18, is_bold=True, line_spacing=1.0)
 
                 # ==============================================================
-                # 🚀 DYNAMIC CONTENT OPTIMIZATION ENGINE
+                # C. DYNAMIC CONTENT ENGINE (Presenters, Description, Comments)
                 # ==============================================================
                 start_top = title_top + h_title_est + Inches(0.1)
                 available_h = slide_h - start_top - Inches(0.1) 
                 icon_h = Inches(0.22)
                 
-                # Presenter extraction logic integrated from the user's working template code
+                # Presenter Extraction: Ghost texts totally blocked by clean_data()
                 presenter_list = []
                 for i in range(1, 6):
-                    # Aggressive strip and nan removal to prevent ghost text
-                    first = str(row.get(f'p{i}_first', '')).replace('nan', '').strip()
-                    last = str(row.get(f'p{i}_last', '')).replace('nan', '').strip()
-                    org = str(row.get(f'p{i}_org', '')).replace('nan', '').strip()
-                    country = str(row.get(f'p{i}_country', '')).replace('nan', '').strip() if f'p{i}_country' in row else ""
+                    first = clean_data(row.get(f'p{i}_first'))
+                    last = clean_data(row.get(f'p{i}_last'))
+                    org = clean_data(row.get(f'p{i}_org'))
+                    country = clean_data(row.get(f'p{i}_country')) if f'p{i}_country' in row else ""
 
-                    # Only process if there is actual text in the first or last name fields
                     if first or last:
                         name = f"{first} {last}".strip()
-                        # Keep only non-empty details (organization, country)
                         details = [d for d in [org, country] if d]
                         p_str = f"{name} ({', '.join(details)})" if details else name
                         presenter_list.append(p_str)
 
-                # Combine valid presenters with commas, ensuring no trailing/empty commas
                 presenters = ", ".join(presenter_list)
-                
-                description = str(row.get('description', '')).replace('nan', '').strip()
-                comments = str(row.get('comments', '')).replace('nan', '').strip()
+                description = clean_data(row.get('description'))
+                comments = clean_data(row.get('comments'))
 
-                # --- PHASE 1: Font Size Check ---
+                # --- Dynamic Font Sizing ---
                 f_size, l_space = 8.5, 1.5 
                 
                 def get_required_h(fs, ls):
@@ -193,7 +181,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 if get_required_h(f_size, l_space) + (Inches(0.05) * 2) > available_h:
                     l_space = 1.1
 
-                # --- PHASE 2: Dynamic Vertical Balancing ---
+                # --- Vertical Gap Balancing ---
                 final_content_h = get_required_h(f_size, l_space)
                 min_section_gap = Inches(0.1)
                 
@@ -208,7 +196,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 # ==============================================================
                 current_top = start_top
                 
-                # [1] Presenters (Render only if presenter string is not empty)
+                # [1] Presenters
                 if presenters:
                     if os.path.exists('icon_presenters.png'):
                         slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(0.81), height=icon_h); current_top += icon_h + x_margin
@@ -233,7 +221,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
 
             ppt_output = BytesIO()
             prs.save(ppt_output)
-            st.success("✨ PPT generated! Text boxes are perfectly formatted.")
+            st.success("✨ PPT generated! Ghost spaces and dirty formats are perfectly handled.")
             st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck.pptx")
                 
         except Exception as e:
