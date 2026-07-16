@@ -35,13 +35,12 @@ def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
     Inter font's exact aspect ratio (0.47) and accounts for 
     PPT's actual line spacing rendering (1.2 multiplier).
     """
-    text = str(text).strip() # Perfectly blocks ghost line breaks (Enter)
+    text = str(text).strip()
     if not text: return Inches(0.01)
     
     width_inches = width_emu / 914400 
     width_pt = width_inches * 72 
     
-    # Applies the actual average width ratio of the Inter font
     avg_char_width_pt = font_size_pt * 0.47 
     chars_per_line = max(1, int(width_pt / avg_char_width_pt))
     
@@ -51,7 +50,6 @@ def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
         if len(paragraph) == 0: total_lines += 1
         else: total_lines += math.ceil(len(paragraph) / chars_per_line)
             
-    # Calculates identical to the physical height rendered by PowerPoint (buffer removed)
     height_inches = (total_lines * font_size_pt * 1.2 * line_spacing) / 72
     return Inches(height_inches)
 
@@ -64,7 +62,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Int
     tf.margin_top = tf.margin_bottom = tf.margin_left = tf.margin_right = Inches(0)
     
     p = tf.paragraphs[0]
-    p.text = str(text).strip() # Removes leading/trailing spaces and enters upon text insertion
+    p.text = str(text).strip()
     p.space_after = p.space_before = Pt(0)
     p.line_spacing = line_spacing 
         
@@ -108,10 +106,13 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 if os.path.exists('background.png'):
                     slide.shapes.add_picture('background.png', 0, 0, width=slide_w, height=slide_h)
 
-                # A. HEADER Row
+                # A. HEADER Row (수정됨: .0 강제 추가 제거)
                 session_str, score_str = str(row.get('session', '')).strip(), str(row.get('score', '')).strip()
                 if score_str.endswith('.0'): score_str = score_str[:-2]
-                header_meta = f"{session_str} (★{score_str}.0)" if score_str else session_str
+                
+                # 별점 포맷 수정: 강제로 붙던 .0을 제거했습니다.
+                header_meta = f"{session_str} (★{score_str})" if score_str else session_str
+                
                 cat_top, cat_h = Inches(0.23), Inches(0.2)
                 add_formatted_text_box(slide, header_meta, left_align, cat_top, text_width, cat_h, font_name="Inter", font_size=11, color=(80, 80, 80), is_bold=True)
                 
@@ -130,8 +131,24 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 available_h = slide_h - start_top - Inches(0.1) 
                 icon_h = Inches(0.22)
                 
-                # (Updated) Removes all leading/trailing spaces and line breaks starting from data import.
-                presenters = ", ".join([f"{str(row.get(f'p{i}_first',''))} {str(row.get(f'p{i}_last',''))} ({str(row.get(f'p{i}_org',''))})".strip() for i in range(1,6) if str(row.get(f'p{i}_first',''))]).strip()
+                # (수정됨: 발표자 데이터 클리닝 로직 강화 - 빈 괄호 제거)
+                presenter_list = []
+                for i in range(1, 6):
+                    p_first = str(row.get(f'p{i}_first', '')).strip()
+                    p_last = str(row.get(f'p{i}_last', '')).strip()
+                    p_org = str(row.get(f'p{i}_org', '')).strip()
+                    
+                    # 이름(first나 last)이 실제로 존재하는 경우에만 처리
+                    if p_first or p_last:
+                        full_name = f"{p_first} {p_last}".strip()
+                        # 소속(org)이 있으면 괄호를 붙이고, 없으면 이름만 추가
+                        if p_org:
+                            presenter_list.append(f"{full_name} ({p_org})")
+                        else:
+                            presenter_list.append(full_name)
+                            
+                presenters = ", ".join(presenter_list)
+                
                 description = str(row.get('description', '')).strip()
                 comments = str(row.get('comments', '')).strip()
 
@@ -166,25 +183,33 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 # ==============================================================
                 current_top = start_top
                 
-                # [1] Presenters
-                if os.path.exists('icon_presenters.png'):
-                    slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(0.81), height=icon_h); current_top += icon_h + x_margin
-                h_p = estimate_text_height(presenters, f_size, text_width, l_space); add_formatted_text_box(slide, presenters, left_align, current_top, text_width, h_p, font_size=f_size, line_spacing=l_space); current_top += h_p + dynamic_gap
+                # [1] Presenters (발표자가 있을 때만 렌더링)
+                if presenters:
+                    if os.path.exists('icon_presenters.png'):
+                        slide.shapes.add_picture('icon_presenters.png', left_align, current_top, width=Inches(0.81), height=icon_h); current_top += icon_h + x_margin
+                    h_p = estimate_text_height(presenters, f_size, text_width, l_space)
+                    add_formatted_text_box(slide, presenters, left_align, current_top, text_width, h_p, font_size=f_size, line_spacing=l_space)
+                    current_top += h_p + dynamic_gap
 
                 # [2] Description
-                if os.path.exists('icon_description.png'):
-                    slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.29), height=icon_h); current_top += icon_h + x_margin
-                h_d = estimate_text_height(description, f_size, text_width, l_space); add_formatted_text_box(slide, description, left_align, current_top, text_width, h_d, font_size=f_size, line_spacing=l_space); current_top += h_d + dynamic_gap
+                if description:
+                    if os.path.exists('icon_description.png'):
+                        slide.shapes.add_picture('icon_description.png', left_align, current_top, width=Inches(1.29), height=icon_h); current_top += icon_h + x_margin
+                    h_d = estimate_text_height(description, f_size, text_width, l_space)
+                    add_formatted_text_box(slide, description, left_align, current_top, text_width, h_d, font_size=f_size, line_spacing=l_space)
+                    current_top += h_d + dynamic_gap
 
                 # [3] Comments
-                if os.path.exists('icon_review.png'):
-                    slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.17), height=icon_h); current_top += icon_h + x_margin
-                h_r = estimate_text_height(comments, f_size, text_width, l_space); add_formatted_text_box(slide, comments, left_align, current_top, text_width, h_r, font_size=f_size, line_spacing=l_space)
+                if comments:
+                    if os.path.exists('icon_review.png'):
+                        slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.17), height=icon_h); current_top += icon_h + x_margin
+                    h_r = estimate_text_height(comments, f_size, text_width, l_space)
+                    add_formatted_text_box(slide, comments, left_align, current_top, text_width, h_r, font_size=f_size, line_spacing=l_space)
 
-                ppt_output = BytesIO()
-                prs.save(ppt_output)
-                st.success("✨ PPT generated! Text boxes are now perfectly fitted without ghost spacing.")
-                st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck.pptx")
+            ppt_output = BytesIO()
+            prs.save(ppt_output)
+            st.success("✨ PPT generated! Text boxes are now perfectly fitted without ghost spacing.")
+            st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck.pptx")
                 
         except Exception as e:
             st.error(f"Error: {e}")
