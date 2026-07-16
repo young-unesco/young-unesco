@@ -31,16 +31,17 @@ if not check_password():
 
 def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
     """
-    (수정됨) Inter 폰트의 정확한 황금비율(0.47)을 적용하고, 
-    PPT의 실제 줄간격 렌더링(1.2배수)을 반영한 초정밀 높이 계산기입니다.
+    (Updated) High-precision height calculator that applies the 
+    Inter font's exact aspect ratio (0.47) and accounts for 
+    PPT's actual line spacing rendering (1.2 multiplier).
     """
-    text = str(text).strip() # 유령 줄바꿈(엔터) 완벽 차단
+    text = str(text).strip() # Perfectly blocks ghost line breaks (Enter)
     if not text: return Inches(0.01)
     
     width_inches = width_emu / 914400 
     width_pt = width_inches * 72 
     
-    # Inter 폰트의 실제 평균 너비 비율 적용
+    # Applies the actual average width ratio of the Inter font
     avg_char_width_pt = font_size_pt * 0.47 
     chars_per_line = max(1, int(width_pt / avg_char_width_pt))
     
@@ -50,12 +51,12 @@ def estimate_text_height(text, font_size_pt, width_emu, line_spacing=1.5):
         if len(paragraph) == 0: total_lines += 1
         else: total_lines += math.ceil(len(paragraph) / chars_per_line)
             
-    # 실제 파워포인트가 그리는 물리적 높이와 동일하게 계산 (버퍼 제거)
+    # Calculates identical to the physical height rendered by PowerPoint (buffer removed)
     height_inches = (total_lines * font_size_pt * 1.2 * line_spacing) / 72
     return Inches(height_inches)
 
 def add_formatted_text_box(slide, text, left, top, width, height, font_name='Inter', font_size=8.5, is_bold=False, color=None, line_spacing=1.5):
-    """(수정됨) 계산된 정확한 높이(height)를 부여하여 박스가 처음부터 글자에 딱 맞게 생성됩니다."""
+    """(Updated) Assigns the exact calculated height so the box fits the text perfectly from the start."""
     tx_box = slide.shapes.add_textbox(left, top, width, height)
     tf = tx_box.text_frame
     tf.word_wrap = True
@@ -63,7 +64,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Int
     tf.margin_top = tf.margin_bottom = tf.margin_left = tf.margin_right = Inches(0)
     
     p = tf.paragraphs[0]
-    p.text = str(text).strip() # 텍스트 삽입 시에도 앞뒤 공백/엔터 제거
+    p.text = str(text).strip() # Removes leading/trailing spaces and enters upon text insertion
     p.space_after = p.space_before = Pt(0)
     p.line_spacing = line_spacing 
         
@@ -129,7 +130,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 available_h = slide_h - start_top - Inches(0.1) 
                 icon_h = Inches(0.22)
                 
-                # (수정됨) 데이터를 가져올 때부터 완벽하게 앞뒤 공백과 엔터를 제거합니다.
+                # (Updated) Removes all leading/trailing spaces and line breaks starting from data import.
                 presenters = ", ".join([f"{str(row.get(f'p{i}_first',''))} {str(row.get(f'p{i}_last',''))} ({str(row.get(f'p{i}_org',''))})".strip() for i in range(1,6) if str(row.get(f'p{i}_first',''))]).strip()
                 description = str(row.get('description', '')).strip()
                 comments = str(row.get('comments', '')).strip()
@@ -180,11 +181,11 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                     slide.shapes.add_picture('icon_review.png', left_align, current_top, width=Inches(1.17), height=icon_h); current_top += icon_h + x_margin
                 h_r = estimate_text_height(comments, f_size, text_width, l_space); add_formatted_text_box(slide, comments, left_align, current_top, text_width, h_r, font_size=f_size, line_spacing=l_space)
 
-            ppt_output = BytesIO()
-            prs.save(ppt_output)
-            st.success("✨ PPT generated! Text boxes are now perfectly fitted without ghost spacing.")
-            st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck.pptx")
-            
+                ppt_output = BytesIO()
+                prs.save(ppt_output)
+                st.success("✨ PPT generated! Text boxes are now perfectly fitted without ghost spacing.")
+                st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck.pptx")
+                
         except Exception as e:
             st.error(f"Error: {e}")
     else:
