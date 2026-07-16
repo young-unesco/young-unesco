@@ -70,7 +70,7 @@ def add_formatted_text_box(slide, text, left, top, width, height, font_name='Int
     return tx_box
 
 # --- 3. Main Streamlit Web UI ---
-st.title("📊 Smart PPT Automator")
+st.title("📊 Smart PPT Automator (V3)")
 st.write("Ensuring pixel-perfect text boxes and dynamic vertical balancing.")
 
 data_file = st.file_uploader("Upload Data File (CSV)", type=['csv'])
@@ -87,7 +87,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                     try: data_file.seek(0); df = pd.read_csv(data_file, encoding='cp1252')
                     except Exception: data_file.seek(0); df = pd.read_csv(data_file, encoding='cp949', encoding_errors='replace')
             
-            # (User's working logic) nan(결측치)을 실제 빈 문자열("")로 미리 변환하여 에러 방지
+            # Fill NaN values with empty strings to prevent errors
             df = df.fillna('')
             
             prs = Presentation()
@@ -104,14 +104,17 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                     slide.shapes.add_picture('background.png', 0, 0, width=slide_w, height=slide_h)
 
                 # ==============================================================
-                # A. HEADER Row & TITLE Row (User's working .0 removal logic)
+                # A. HEADER Row & TITLE Row 
                 # ==============================================================
                 session_val = str(row.get('session', '')).strip()
                 if session_val.lower() == 'nan': session_val = ""
                 
                 score_val = str(row.get('score', '')).strip()
                 if score_val.lower() == 'nan': score_val = ""
-                if score_val.endswith('.0'): score_val = score_val[:-2] # 48.0 방지 로직 적용
+                
+                # Aggressive stripping of .0 (loops until all trailing .0 are gone)
+                while score_val.endswith('.0'):
+                    score_val = score_val[:-2] 
                 
                 header_meta = f"{session_val} (★{score_val})" if score_val else session_val
                 cat_top, cat_h = Inches(0.23), Inches(0.2)
@@ -119,7 +122,10 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 
                 id_val = str(row.get('id', '')).strip()
                 if id_val.lower() == 'nan': id_val = ""
-                if id_val.endswith('.0'): id_val = id_val[:-2] # 48.0 방지 로직 적용
+                
+                # Apply the same aggressive stripping for ID
+                while id_val.endswith('.0'):
+                    id_val = id_val[:-2] 
                 
                 title_val = str(row.get('title', '')).strip()
                 if title_val.lower() == 'nan': title_val = ""
@@ -130,7 +136,7 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                 add_formatted_text_box(slide, full_title, left_align, title_top, text_width, h_title_est, font_name="Inter", font_size=18, is_bold=True, line_spacing=1.0)
 
                 # ==============================================================
-                # C. DYNAMIC CONTENT ENGINE (Presenters) - User's exact working logic
+                # C. DYNAMIC CONTENT ENGINE (Presenters)
                 # ==============================================================
                 start_top = title_top + h_title_est + Inches(0.1)
                 available_h = slide_h - start_top - Inches(0.1) 
@@ -141,29 +147,28 @@ if st.button("🚀 Generate Optimized PowerPoint"):
                     first = str(row.get(f'p{i}_first', '')).strip()
                     last = str(row.get(f'p{i}_last', '')).strip()
                     org = str(row.get(f'p{i}_org', '')).strip()
-                    country = str(row.get(f'p{i}_country', '')).strip() if f'p{i}_country' in row else ""
+                    country = str(row.get(f'p{i}_country', '')).strip() if f'p{i}_country' in df.columns else ""
                     
-                    # Prevent 'nan' text bug from pandas conversion
-                    if first.lower() == 'nan': first = ""
-                    if last.lower() == 'nan': last = ""
-                    if org.lower() == 'nan': org = ""
-                    if country.lower() == 'nan': country = ""
+                    # Prevent 'nan' or ghost text bug from pandas conversion
+                    if first.lower() in ['nan', 'none', '']: first = ""
+                    if last.lower() in ['nan', 'none', '']: last = ""
+                    if org.lower() in ['nan', 'none', '']: org = ""
+                    if country.lower() in ['nan', 'none', '']: country = ""
 
-                    # 성이나 이름 중 하나라도 실제 텍스트가 있는 경우에만 리스트에 추가
+                    # Only append if real text exists
                     if first or last:
                         name = f"{first} {last}".strip()
                         details = [d for d in [org, country] if d]
                         p_str = f"{name} ({', '.join(details)})" if details else name
                         presenter_list.append(p_str)
 
-                # 가공된 텍스트: 데이터가 있는 사람들만 쉼표(", ")로 연결
                 presenters = ", ".join(presenter_list)
                 
                 description = str(row.get('description', '')).strip()
-                if description.lower() == 'nan': description = ""
+                if description.lower() in ['nan', 'none']: description = ""
                 
                 comments = str(row.get('comments', '')).strip()
-                if comments.lower() == 'nan': comments = ""
+                if comments.lower() in ['nan', 'none']: comments = ""
 
                 # --- Dynamic Font Sizing ---
                 f_size, l_space = 8.5, 1.5 
@@ -222,7 +227,8 @@ if st.button("🚀 Generate Optimized PowerPoint"):
             ppt_output = BytesIO()
             prs.save(ppt_output)
             st.success("✨ PPT generated! Logic completely synced with the working version.")
-            st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck.pptx")
+            # V3 확인을 위한 다운로드 파일명 강제 변경
+            st.download_button(label="📥 Download Result PPT", data=ppt_output.getvalue(), file_name="Precision_Fitted_Deck_V3.pptx")
                 
         except Exception as e:
             st.error(f"Error: {e}")
